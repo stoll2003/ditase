@@ -175,6 +175,8 @@ final class Ponte: NSObject, WKScriptMessageHandlerWithReply {
             let nome = voz == nil ? try String(texto("nome").prefix(120)) : nil
             try await lance.reatribuir(id: texto("id"), trecho: texto("trecho"), voz: voz, nome: nome)
 
+        case "atualizacao.procurar":
+            return try codificar(await Atualizacao.procurar())
         case "estado":
             return Self.json(estado()) ?? "{}"
 

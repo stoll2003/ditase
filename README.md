@@ -36,13 +36,13 @@ Para desinstalar, mova o app para a Lixeira. Os dados e o modelo de limpeza fica
 
 Abra o instalador. Ele instala o app para sua conta, sem senha de administrador. Para ditar, segure **Ctrl direito**. Você pode trocar a tecla em **Ajustes**. No teclado brasileiro, o Alt direito funciona como AltGr.
 
-Na primeira abertura, o app baixa cerca de 700 MB em modelos de fala e de separação de falantes. A limpeza com IA é opcional e pode ser baixada pela aba **Início**. O app consulta atualizações ao abrir e pede confirmação antes de instalar.
+Na primeira abertura, o app baixa cerca de 700 MB em modelos de fala e de separação de falantes. A limpeza com IA é opcional e pode ser baixada pela aba **Início**. Em **Ajustes → Procurar atualizações**, o app consulta o GitHub e pede confirmação antes de baixar. No Windows, também é possível iniciar a busca pela bandeja. No Mac, o instalador abre após a verificação do download.
 
 Para desinstalar, vá a **Configurações** > **Aplicativos**. Os dados e modelos ficam em `%LOCALAPPDATA%\Dita.se`.
 
 ### Privacidade
 
-O reconhecimento de fala, a separação de vozes, a limpeza e os resumos rodam no computador. O app usa a internet para baixar modelos e, no Windows, para consultar e baixar atualizações.
+O reconhecimento de fala, a separação de vozes, a limpeza e os resumos rodam no computador. O app usa a internet para baixar modelos e para buscar atualizações quando você pede. Um lembrete local aparece a cada 90 dias de uso, sem consultar o GitHub.
 
 </details>
 

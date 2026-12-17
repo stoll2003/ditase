@@ -1,3 +1,4 @@
+import { procurarAtualizacao } from "@/lib/atualizacao";
 import { CheckCircle, Copy, DownloadSimple, FolderOpen, ShieldCheck, Warning, WarningCircle } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import { useState } from "react";
@@ -20,6 +21,19 @@ const SISTEMA = "__sistema__";
 
 export function Ajustes({ estado }: { estado?: Estado }) {
   const { dados, recarregar } = useDados<DadosDosAjustes>("ajustes.ler", {}, ["estado"]);
+  const [consultando, consultar] = useState(false);
+  const [resultado, informar] = useState("");
+  async function atualizar() {
+    consultar(true);
+    informar("");
+    try {
+      informar(await procurarAtualizacao());
+    } catch (erro) {
+      informar(String(erro).replace(/^Error: /, ""));
+    } finally {
+      consultar(false);
+    }
+  }
   const [importando, setImportando] = useState(false);
   const [copiandoRelatorio, setCopiandoRelatorio] = useState(false);
   if (!dados) return <Cabecalho titulo="Ajustes" />;
@@ -60,6 +74,16 @@ export function Ajustes({ estado }: { estado?: Estado }) {
     <>
       <Cabecalho titulo="Ajustes" />
       <div className="flex flex-col gap-3">
+        <Grupo titulo="Atualizações" apoio={estado ? "Dita.se " + estado.versao : undefined}>
+          <Linha className="flex flex-wrap items-center gap-4">
+            <p role="status" className="min-w-48 flex-1 text-[0.8125rem] text-muted-foreground">
+              {consultando ? "Consultando o GitHub…" : resultado || "A busca é manual. A cada 90 dias, um lembrete local aparece aqui no app."}
+            </p>
+            <Button icon={DownloadSimple} loading={consultando} disabled={consultando} onClick={atualizar}>
+              Procurar atualizações
+            </Button>
+          </Linha>
+        </Grupo>
         <Grupo titulo="Atalho" apoio="A tecla que você segura para ditar">
           <Linha>
             <Select
@@ -245,11 +269,9 @@ export function Ajustes({ estado }: { estado?: Estado }) {
           </Grupo>
         )}
 
-        {estado && (
-          <p className="px-2 pt-2 text-[0.75rem] text-muted-foreground">
-            Dita.se {estado.versao} · reconhecedor {estado.reconhecedor.nome} · tudo roda neste {win ? "computador" : "Mac"}, sem conta e sem nuvem.
-          </p>
-        )}
+        {estado && <p className="px-2 pt-2 text-[0.75rem] text-muted-foreground">
+          Reconhecedor {estado.reconhecedor.nome} · transcrição local, sem conta e sem nuvem.
+        </p>}
       </div>
     </>
   );

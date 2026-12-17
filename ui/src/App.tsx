@@ -1,3 +1,4 @@
+import { lembrarAtualizacao } from "@/lib/atualizacao";
 import { BookBookmark, ChartBar, FileAudio, GearSix, House, UsersThree, type Icon } from "@phosphor-icons/react";
 import { MotionConfig, motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState, type DragEvent } from "react";
@@ -27,6 +28,7 @@ const paginas: { id: string; nome: string; icone: Icon }[] = [
 ];
 
 export default function App() {
+  useEffect(lembrarAtualizacao, []);
   const [pagina, irPara] = useHash("inicio");
   const { dados: estado } = useDados<Estado>("estado", {}, ["estado"]);
   const { dados: lance, erro: erroLancamento, recarregar: recarregarLancamento, setDados: atualizarLancamento } =

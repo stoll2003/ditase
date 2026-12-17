@@ -25,10 +25,11 @@ pub enum Situacao {
     Indisponivel,
 }
 
-/// Todos os métodos atendidos, com aliases. Os 41 do contrato aparecem aqui, mais `relatorio.copiar`.
+/// Todos os métodos atendidos, com aliases.
 pub const METODOS: &[(&str, Situacao)] = &[
     ("estado", Situacao::Pronto),
     ("ajustes.ler", Situacao::Pronto),
+    ("atualizacao.procurar", Situacao::Pronto),
     ("ajustes.definir", Situacao::Pronto),
     ("permissao.pedir", Situacao::Pronto),
     ("copiar", Situacao::Pronto),
@@ -164,6 +165,10 @@ pub fn atender(casca: &Casca, metodo: &str, p: &Value) -> R {
         return r;
     }
     match metodo {
+        "atualizacao.procurar" => {
+            tauri::async_runtime::block_on(crate::procurar_atualizacao(app.clone()))
+                .and_then(json_de)
+        }
         // MARK: Arquivos e reuniões (os que precisam da janela ou do sistema)
         "lancamento.escolher" | "lancamento.adicionar" | "arquivo.transcrever" => {
             let arquivos = escolher_arquivos(app, true);

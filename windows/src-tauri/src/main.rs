@@ -240,10 +240,21 @@ fn soltar(app: &AppHandle, caminhos_soltos: Vec<PathBuf>) {
 }
 
 /// Canal estável: `latest.json` da última release, assinado com a chave de `windows/updater.pub`.
-pub async fn procurar_atualizacao(app: AppHandle, manual: bool) {
+pub async fn procurar_atualizacao(app: AppHandle) -> Result<&'static str, String> {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static EM_CURSO: AtomicBool = AtomicBool::new(false);
+    struct Consulta;
+    impl Drop for Consulta {
+        fn drop(&mut self) {
+            EM_CURSO.store(false, Ordering::Release);
+        }
+    }
+    if EM_CURSO.swap(true, Ordering::AcqRel) {
+        return Err("Já há uma consulta em andamento.".into());
+    }
+    let _consulta = Consulta;
     if CHAVE_DO_CANAL.is_empty() {
-        caminhos::nota("atualização: sem chave pública embutida (windows/updater.pub)");
-        return;
+        return Err("Esta instalação está sem a chave de atualização.".into());
     }
     let resultado = async {
         let url = tauri::Url::parse(CANAL_ESTAVEL)?;
@@ -271,7 +282,12 @@ pub async fn procurar_atualizacao(app: AppHandle, manual: bool) {
         if !sim {
             return Ok(Some(false));
         }
-        nova.download_and_install(|_, _| {}, || {}).await?;
+        let pacote = nova.download(|_, _| {}, || {}).await?;
+        let c = app.state::<Arc<Casca>>();
+        if c.controlador.fase() != controlador::Fase::Parado || c.lancamento.em_uso() {
+            return Err("Finalize o ditado, arquivo ou reunião antes de instalar.".into());
+        }
+        nova.install(pacote)?;
         Ok(Some(true))
     }
     .await;
@@ -283,17 +299,12 @@ pub async fn procurar_atualizacao(app: AppHandle, manual: bool) {
             }
             app.restart();
         }
-        Ok(Some(false)) => caminhos::nota("atualização: adiada"),
-        Ok(None) => {
-            caminhos::nota("atualização: já é a mais recente");
-            if manual {
-                if let Some(c) = app.try_state::<Arc<Casca>>() {
-                    c.pilula
-                        .avisar("Você já tem a versão mais recente", 2.5, NivelAviso::Info);
-                }
-            }
+        Ok(Some(false)) => Ok("Instalação adiada."),
+        Ok(None) => Ok("Você já tem a versão mais recente."),
+        Err(e) => {
+            caminhos::nota(format!("atualização: {e}"));
+            Err(format!("Não foi possível atualizar. {e}"))
         }
-        Err(e) => caminhos::nota(format!("atualização: {e}")),
     }
 }
 
@@ -508,11 +519,6 @@ fn main() {
                 }
             }
             controlador.ligar();
-            let a = handle.clone();
-            tauri::async_runtime::spawn(async move {
-                tokio_espera(Duration::from_secs(20)).await;
-                procurar_atualizacao(a, false).await;
-            });
             Ok(())
         })
         .build(tauri::generate_context!())
@@ -525,10 +531,6 @@ fn main() {
                 }
             }
         });
-}
-
-async fn tokio_espera(d: Duration) {
-    let _ = tauri::async_runtime::spawn_blocking(move || std::thread::sleep(d)).await;
 }
 
 /// Rastreia a transição `Baixando -> Carregando -> Pronto` do modelo de fala (M-1):

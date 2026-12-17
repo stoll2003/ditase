@@ -446,7 +446,12 @@ impl Bandeja {
                     "atualizar" => {
                         let a = app.clone();
                         tauri::async_runtime::spawn(async move {
-                            crate::procurar_atualizacao(a, true).await
+                            let (texto, nivel) = match crate::procurar_atualizacao(a.clone()).await
+                            {
+                                Ok(msg) => (msg.to_owned(), NivelAviso::Info),
+                                Err(erro) => (erro, NivelAviso::Erro),
+                            };
+                            a.state::<Arc<Casca>>().pilula.avisar(&texto, 4.0, nivel);
                         });
                     }
                     "sair" => {

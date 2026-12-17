@@ -17,6 +17,8 @@ const motivo = () => `Baixando o modelo de fala: ${progresso}%`;
 let microfone = "negada";
 let erroEstado;
 let leituras = 0;
+let consultas = 0;
+localStorage.setItem("ditase.ultimaLembranca", String(Date.now() - 91 * 86400000));
 let arquivoSalvo = false;
 let reuniaoAtiva = false;
 let reuniaoSalva = false;
@@ -40,6 +42,11 @@ window.__TAURI__ = {
   core: { invoke: async (comando, { metodo, params }) => {
     if (comando !== "ponte") throw new Error("Comando inesperado: " + comando);
     switch (metodo) {
+      case "atualizacao.procurar":
+        consultas++;
+        return JSON.stringify("Consulta concluída");
+      case "ajustes.ler":
+        return JSON.stringify((await import("/src/lib/exemplo.ts")).responderDeExemplo(metodo, params));
       case "estado": return JSON.stringify({
         fase: "parado", permissoes: { microfone }, atalho: { simbolo: "Ctrl" },
         reconhecedor: { estado: pronto ? "pronto" : "carregando", detalhe: pronto ? "" : motivo() },
@@ -142,7 +149,15 @@ try {
   erroEstado = undefined;
   botao("Tentar carregar de novo").click();
   await esperar("A nova tentativa não reabilitou Arquivos", () => botao("Escolher arquivo")?.disabled === false);
-  resultado.textContent = "PASSOU: download, arquivo cancelado, prosódia, microfone, cópia de arquivo e reunião durante falha da ponte e nova tentativa.";
+  if (consultas) throw new Error("Consulta automática ao GitHub");
+  botao("Ajustes").click();
+  await esperar("Busca manual ausente", () => botao("Procurar atualizações"));
+  botao("Procurar atualizações").click();
+  await esperar("Consulta sem resposta", () => temTexto("Consulta concluída"));
+  if (consultas !== 1 || Date.now() - Number(localStorage.getItem("ditase.ultimaLembranca")) > 60000) {
+    throw new Error("Consulta duplicada ou lembrete não reagendado");
+  }
+  resultado.textContent = "PASSOU: busca manual, download, arquivo cancelado, prosódia, microfone, cópia de arquivo e reunião durante falha da ponte e nova tentativa.";
   resultado.dataset.estado = "passou";
 } catch (erro) {
   resultado.textContent = "FALHOU: " + erro.message;

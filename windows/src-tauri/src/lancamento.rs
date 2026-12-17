@@ -403,6 +403,16 @@ impl Lancamento {
         (self.avisar)("lancamento", None)
     }
 
+    pub fn em_uso(&self) -> bool {
+        self.reuniao_atual().is_some()
+            || self.fila.lock().unwrap().iter().any(|item| {
+                matches!(
+                    item.fase,
+                    "naFila" | "decodificando" | "transcrevendo" | "diarizando"
+                )
+            })
+    }
+
     fn reuniao_atual(&self) -> Option<String> {
         self.reuniao
             .lock()
