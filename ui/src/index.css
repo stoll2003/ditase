@@ -227,11 +227,12 @@ html[data-plataforma="windows"] :is(
     cursor: pointer;
 }
 
-/* A máscara da rolagem não deve clarear as bordas dos algarismos em repouso. */
+/* A mesma altura mantém a roda de cada dígito na linha das unidades de tempo
+   e reserva espaço para a máscara nas bordas. */
 .estatisticas .tabular-nums.leading-none {
-    line-height: 1.25;
+    line-height: 34px;
 }
 
-.estatisticas .tabular-nums > [aria-hidden="true"] > .overflow-hidden {
-    mask-image: none;
+.estatisticas .tabular-nums.leading-none > [aria-hidden="true"] > .overflow-hidden {
+    mask-image: linear-gradient(rgb(0 0 0 / 30%), black 26%, black 80%, rgb(0 0 0 / 30%));
 }

@@ -1089,7 +1089,7 @@ dependencies = [
 
 [[package]]
 name = "ditase"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "cpal",
  "motores",
@@ -2689,7 +2689,7 @@ dependencies = [
 
 [[package]]
 name = "motores"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "getrandom 0.3.4",
  "libc",
@@ -2854,7 +2854,7 @@ dependencies = [
 
 [[package]]
 name = "nucleo"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "chrono",
  "regex",
