@@ -1,3 +1,4 @@
+import { escolherTema, temaAtual, temas, type Tema } from "@/lib/tema";
 import { procurarAtualizacao } from "@/lib/atualizacao";
 import { CheckCircle, Copy, DownloadSimple, FolderOpen, ShieldCheck, Warning, WarningCircle } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
@@ -21,6 +22,7 @@ const SISTEMA = "__sistema__";
 
 export function Ajustes({ estado }: { estado?: Estado }) {
   const { dados, recarregar } = useDados<DadosDosAjustes>("ajustes.ler", {}, ["estado"]);
+  const [tema, mudarTema] = useState(temaAtual);
   const [consultando, consultar] = useState(false);
   const [resultado, informar] = useState("");
   async function atualizar() {
@@ -82,6 +84,23 @@ export function Ajustes({ estado }: { estado?: Estado }) {
             <Button icon={DownloadSimple} loading={consultando} disabled={consultando} onClick={atualizar}>
               Procurar atualizações
             </Button>
+          </Linha>
+        </Grupo>
+        <Grupo titulo="Aparência">
+          <Linha className="flex flex-wrap items-center justify-between gap-3">
+            <span className="text-sm">Tema da janela</span>
+            <div role="group" aria-label="Tema da janela" className="flex gap-1.5">
+              {(Object.keys(temas) as Tema[]).map((opcao) => (
+                <Button key={opcao} size="sm" aria-pressed={tema === opcao}
+                  variant={tema === opcao ? "primary" : "secondary"}
+                  onClick={() => {
+                    mudarTema(opcao);
+                    if (!escolherTema(opcao)) toast.error("Tema aplicado apenas nesta sessão.");
+                  }}>
+                  {temas[opcao]}
+                </Button>
+              ))}
+            </div>
           </Linha>
         </Grupo>
         <Grupo titulo="Atalho" apoio="A tecla que você segura para ditar">

@@ -226,3 +226,12 @@ html[data-plataforma="windows"] :is(
 ):not(:disabled, [aria-disabled="true"], [data-disabled]) {
     cursor: pointer;
 }
+
+/* A máscara da rolagem não deve clarear as bordas dos algarismos em repouso. */
+.estatisticas .tabular-nums.leading-none {
+    line-height: 1.25;
+}
+
+.estatisticas .tabular-nums > [aria-hidden="true"] > .overflow-hidden {
+    mask-image: none;
+}

@@ -58,7 +58,7 @@ export function Insights() {
       />
 
       <StatGrid
-        className="max-w-none"
+        className="estatisticas max-w-none"
         data={[
           { id: "palavras", label: "Palavras ditadas", value: compacto(e.totalPalavras), trend: e.porDia.map((d) => d.palavras) },
           { id: "ppm", label: "Palavras por minuto", value: numero(e.ppmMedio), hint: `${numero(e.ppmMedio / Estatisticas_ppmDigitando)} vezes a digitação média` },

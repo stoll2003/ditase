@@ -73,7 +73,7 @@ export function Inicio({ estado, irPara }: { estado?: Estado; irPara: (pagina: s
 
       {numeros && numeros.totalDitados > 0 && (
         <StatGrid
-          className="max-w-none"
+          className="estatisticas max-w-none"
           sparklines
           data={[
             { id: "hoje", label: "Palavras hoje", value: numero(numeros.palavrasHoje) },
