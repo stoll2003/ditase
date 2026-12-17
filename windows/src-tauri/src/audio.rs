@@ -1,13 +1,14 @@
 //! Captura de áudio (porta de `Gravador.swift` e da parte de áudio de `CapturaReuniao.swift`).
 //! Microfone e áudio do sistema pelo WASAPI via `cpal`: no Windows, abrir um fluxo de entrada
 //! num dispositivo de SAÍDA é o loopback (o que toca no PC), sem permissão especial.
-//! Tudo sai em 16 kHz mono f32 (`nucleo::motores::TAXA`), em blocos de cerca de 100 ms.
+//! Tudo sai em 16 kHz mono f32 (`nucleo::motores::TAXA`), em blocos de cerca de 50 ms.
 use std::{
     fs::File,
     io::{self, Seek, SeekFrom, Write},
     path::Path,
-    sync::{mpsc, Mutex, OnceLock},
+    sync::{mpsc, Arc, Mutex, OnceLock},
     thread,
+    time::Duration,
 };
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
@@ -208,9 +209,52 @@ pub fn nivel(amostras: &[f32]) -> f32 {
     ((20.0 * rms.max(1e-6).log10() + 50.0) / 50.0).clamp(0.0, 1.0)
 }
 
-/// Fluxo aberto na thread de áudio. Soltar para fechar.
+enum EventoCaptura {
+    Falha,
+    Parar,
+}
+
 pub struct Captura {
-    id: Option<u64>,
+    eventos: mpsc::Sender<EventoCaptura>,
+    supervisor: Option<thread::JoinHandle<()>>,
+}
+
+fn fechar_fluxo(id: u64) {
+    if let Err(e) = no_fio_de_audio(move || {
+        let fluxo = FLUXOS.with(|f| f.borrow_mut().remove(&id));
+        drop(fluxo);
+    }) {
+        crate::caminhos::nota(format!("áudio: fechar a captura falhou ({e})"));
+    }
+}
+
+// A callback de erro do WASAPI não pode fechar a própria stream. O supervisor
+// interrompe a espera de reconexão assim que o usuário encerra a captura.
+fn supervisionar(
+    eventos: mpsc::Receiver<EventoCaptura>,
+    mut reabrir: impl FnMut() -> Result<(), String>,
+    intervalo: Duration,
+) {
+    while let Ok(EventoCaptura::Falha) = eventos.recv() {
+        let mut prazo = std::time::Instant::now() + intervalo;
+        loop {
+            match eventos.recv_timeout(prazo.saturating_duration_since(std::time::Instant::now())) {
+                Ok(EventoCaptura::Parar) | Err(mpsc::RecvTimeoutError::Disconnected) => return,
+                Ok(EventoCaptura::Falha) => continue,
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+            }
+            match reabrir() {
+                Ok(()) => {
+                    crate::caminhos::nota("áudio: captura restabelecida");
+                    break;
+                }
+                Err(e) => {
+                    crate::caminhos::nota(format!("áudio: reconexão falhou ({e})"));
+                    prazo = std::time::Instant::now() + intervalo;
+                }
+            }
+        }
+    }
 }
 
 impl Captura {
@@ -223,29 +267,51 @@ impl Captura {
         static PROXIMO: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let id = PROXIMO.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let nome = microfone.to_string();
-        no_fio_de_audio(move || {
-            abrir(fonte, &nome, ao_bloco)
-                .map(|fluxo| {
-                    FLUXOS.with(|f| {
-                        f.borrow_mut().insert(id, fluxo);
-                    })
-                })
-                .map_err(|e| e.to_string())
-        })??;
-        Ok(Self { id: Some(id) })
+        let (eventos, rx) = mpsc::channel();
+        let falha = eventos.clone();
+        let destino = Arc::new(Mutex::new(ao_bloco));
+        let conectar = move || -> Result<(), String> {
+            let callback = destino.clone();
+            let erro = falha.clone();
+            let dispositivo = nome.clone();
+            no_fio_de_audio(move || {
+                let fluxo = abrir(
+                    fonte,
+                    &dispositivo,
+                    move |pcm, nivel| callback.lock().unwrap()(pcm, nivel),
+                    erro,
+                )
+                .map_err(|e| e.to_string())?;
+                FLUXOS.with(|f| f.borrow_mut().insert(id, fluxo));
+                Ok(())
+            })?
+        };
+        conectar()?;
+        let supervisor = thread::Builder::new()
+            .name("ditase.reconectar".into())
+            .spawn(move || {
+                supervisionar(
+                    rx,
+                    || {
+                        fechar_fluxo(id);
+                        conectar()
+                    },
+                    Duration::from_millis(750),
+                );
+                fechar_fluxo(id);
+            })
+            .inspect_err(|_| fechar_fluxo(id))?;
+        Ok(Self {
+            eventos,
+            supervisor: Some(supervisor),
+        })
     }
 
-    /// Fecha a fonte e entrega o resto ainda acumulado (até 100 ms). Nunca dá pânico.
+    /// A última entrega e o fechamento terminam antes de devolver o controle.
     pub fn parar(&mut self) {
-        if let Some(id) = self.id.take() {
-            // O fluxo sai do mapa antes de ser solto: o `RefMut` não fica emprestado durante `Stream::drop`.
-            let r = no_fio_de_audio(move || {
-                let fluxo = FLUXOS.with(|f| f.borrow_mut().remove(&id));
-                drop(fluxo);
-            });
-            if let Err(e) = r {
-                crate::caminhos::nota(format!("áudio: fechar a captura falhou ({e})"));
-            }
+        if let Some(supervisor) = self.supervisor.take() {
+            let _ = self.eventos.send(EventoCaptura::Parar);
+            let _ = supervisor.join();
         }
     }
 }
@@ -260,6 +326,7 @@ fn abrir(
     fonte: Fonte,
     microfone: &str,
     ao_bloco: impl FnMut(Vec<f32>, f32) + Send + 'static,
+    falha: mpsc::Sender<EventoCaptura>,
 ) -> Result<cpal::Stream, Erro> {
     let host = cpal::default_host();
     let (dispositivo, config) = match fonte {
@@ -292,11 +359,18 @@ fn abrir(
     };
     let mut entregar = move |mono: Vec<f32>| {
         entrega.acumulado.extend(reamostrar.processar(&mono));
-        if entrega.acumulado.len() >= TAXA as usize / 10 {
+        if entrega.acumulado.len() >= TAXA as usize / 20 {
             entrega.soltar();
         }
     };
-    let erro = |e: cpal::StreamError| crate::caminhos::nota(format!("áudio: {e}"));
+    let mut avisou = false;
+    let erro = move |e: cpal::StreamError| {
+        if !avisou {
+            avisou = true;
+            crate::caminhos::nota(format!("áudio: {e}"));
+            let _ = falha.send(EventoCaptura::Falha);
+        }
+    };
     let fluxo = match config.sample_format() {
         cpal::SampleFormat::F32 => dispositivo.build_input_stream(
             &config.config(),
@@ -330,7 +404,7 @@ fn abrir(
     Ok(fluxo)
 }
 
-/// Acumula até 100 ms e entrega; ao ser solta (o fluxo fechou), entrega o que sobrou.
+/// Acumula até 50 ms e entrega; ao ser solta (o fluxo fechou), entrega o que sobrou.
 struct Entrega {
     acumulado: Vec<f32>,
     ao_bloco: Box<dyn FnMut(Vec<f32>, f32) + Send>,
@@ -428,11 +502,28 @@ mod testes {
         std::panic::set_hook(antes);
         assert_eq!(no_fio_de_audio(|| 7).unwrap(), 7);
         let _ = microfone_disponivel();
-        let mut fantasma = Captura { id: Some(u64::MAX) };
-        fantasma.parar();
-        drop(Captura {
-            id: Some(u64::MAX - 1),
-        });
+        fechar_fluxo(u64::MAX);
+    }
+
+    #[test]
+    fn falha_reabre_a_captura_e_parar_cancela_nova_tentativa() {
+        let (tx, rx) = mpsc::channel();
+        tx.send(EventoCaptura::Falha).unwrap();
+        let mut tentativas = 0;
+        supervisionar(
+            rx,
+            || {
+                tentativas += 1;
+                if tentativas == 1 {
+                    return Err("dispositivo ausente".into());
+                }
+                tx.send(EventoCaptura::Falha).unwrap();
+                tx.send(EventoCaptura::Parar).unwrap();
+                Ok(())
+            },
+            Duration::ZERO,
+        );
+        assert_eq!(tentativas, 2);
     }
 
     #[test]

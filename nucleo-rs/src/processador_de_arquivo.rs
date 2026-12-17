@@ -37,6 +37,12 @@ impl AlinhamentoDeVoz {
         let mut vozes: Vec<_> = soma.into_iter().collect();
         vozes.sort_by(|a, b| b.1 .0.total_cmp(&a.1 .0));
         if let Some((voz, (n, _))) = vozes.first() {
+            if let Some((_, (segundo, _))) = vozes.get(1) {
+                let duracao = fim - inicio;
+                if *segundo >= duracao * 0.75 && *n + *segundo - duracao >= 0.2 {
+                    return "sobreposicao".into();
+                }
+            }
             if *n >= (fim - inicio) * 0.45 && *n - vozes.get(1).map_or(0., |v| v.1 .0) > 0.02 {
                 return (*voz).clone();
             }
@@ -44,6 +50,37 @@ impl AlinhamentoDeVoz {
         "desconhecida".into()
     }
 }
+// Em mensagens curtas uma faixa solitária na borda da voz dominante pode
+// ser uma divisão artificial do mesmo falante. Preserve vozes recorrentes.
+fn filtrar_vozes_breves(faixas: &mut Vec<FaixaDeVoz>) {
+    let mut tempos = HashMap::new();
+    for f in faixas.iter() {
+        let (tempo, quantidade) = tempos.entry(f.voz.clone()).or_insert((0.0_f64, 0));
+        *tempo += (f.fim - f.inicio).max(0.);
+        *quantidade += 1;
+    }
+    let Some((principal, (duracao, _))) = tempos.iter().max_by(|a, b| a.1 .0.total_cmp(&b.1 .0))
+    else {
+        return;
+    };
+    if *duracao < 0.9 * tempos.values().map(|v| v.0).sum::<f64>() {
+        return;
+    }
+    let bordas: Vec<_> = faixas
+        .iter()
+        .filter(|f| &f.voz == principal)
+        .map(|f| (f.inicio, f.fim))
+        .collect();
+    faixas.retain(|f| {
+        &f.voz == principal
+            || tempos[&f.voz].1 > 1
+            || f.fim - f.inicio >= 0.8
+            || !bordas.iter().any(|(inicio, fim)| {
+                (fim - f.inicio).abs() <= 0.12 || (inicio - f.fim).abs() <= 0.12
+            })
+    });
+}
+
 pub(crate) fn recuperar_cauda(
     audio: &[f32],
     base: f64,
@@ -161,17 +198,34 @@ impl ProcessadorDeArquivo<'_> {
             palavras.extend(novas);
             progresso("transcrevendo", Some(fim as f64 / total as f64))
         }
-        let faixas = match (self.identificador, wav) {
+        let mut faixas = match (self.identificador, wav) {
             (Some(id), Some(w)) if !palavras.is_empty() => {
                 progresso("diarizando", None);
-                id.faixas(w)?
+                // A diarização é opcional. O texto já reconhecido ainda pode ser publicado.
+                id.faixas(w).unwrap_or_default()
             }
             _ => vec![],
         };
+        if total <= 120 * 16000 {
+            filtrar_vozes_breves(&mut faixas);
+        }
+        let unica_voz = faixas
+            .first()
+            .filter(|f| faixas.iter().all(|outra| outra.voz == f.voz));
         progresso("limpando", None);
         let mut trechos = Vec::<TrechoNovo>::new();
         for p in &palavras {
-            let voz = AlinhamentoDeVoz::identificar(p.inicio, p.fim, &faixas);
+            let mut voz = AlinhamentoDeVoz::identificar(p.inicio, p.fim, &faixas);
+            if voz == "desconhecida" {
+                if let Some(unica) = unica_voz {
+                    if faixas
+                        .iter()
+                        .any(|f| f.inicio <= p.fim + 0.8 && f.fim >= p.inicio - 0.8)
+                    {
+                        voz = unica.voz.clone();
+                    }
+                }
+            }
             if let Some(t) = trechos.last_mut() {
                 if t.voz == voz
                     && p.inicio - t.fim < 1.2
@@ -185,6 +239,7 @@ impl ProcessadorDeArquivo<'_> {
                 }
             }
             trechos.push(TrechoNovo {
+                prosodia: None,
                 id: format!("{}|{}|{}", v.documento, v.id, trechos.len()),
                 fonte: FonteDeAudio::Arquivo,
                 inicio: p.inicio,
@@ -194,6 +249,9 @@ impl ProcessadorDeArquivo<'_> {
             })
         }
         for t in &mut trechos {
+            t.prosodia = crate::prosodia::faixa(t, 0, total)
+                .and_then(|faixa| pcm.ler(faixa.start, faixa.len()).ok())
+                .and_then(|audio| crate::prosodia::analisar(&audio, &t.texto));
             let preparado = preparar(&t.texto);
             if !preparado.trim().is_empty() {
                 t.texto = preparado
@@ -225,5 +283,31 @@ impl ProcessadorDeArquivo<'_> {
         } else {
             Desfecho::Superada
         })
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn remove_so_a_divisao_isolada_na_borda_da_voz_dominante() {
+        let faixa = |voz: &str, inicio, fim| FaixaDeVoz {
+            voz: voz.into(),
+            inicio,
+            fim,
+        };
+        let mut faixas = vec![
+            faixa("principal", 0., 20.),
+            faixa("borda", 20., 20.3),
+            faixa("interrupcao", 5., 5.6),
+            faixa("recorrente", 20., 20.2),
+            faixa("recorrente", 21., 21.2),
+        ];
+        filtrar_vozes_breves(&mut faixas);
+        assert_eq!(
+            faixas.iter().map(|f| f.voz.as_str()).collect::<Vec<_>>(),
+            ["principal", "interrupcao", "recorrente", "recorrente"]
+        );
     }
 }

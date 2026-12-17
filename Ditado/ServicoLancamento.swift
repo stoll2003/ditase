@@ -400,7 +400,7 @@ final class ServicoLancamento {
                 if let erroDeDisco { throw ErroLancamento.processamento(erroDeDisco) }
                 try await processador.encerrarCosturas()
                 guard !saindo else { return }
-                let identificados = try await processador.passadaFinal(motor)
+                _ = try await processador.passadaFinal(motor)
                 guard !saindo else { return }
                 let atraso = reuniao?.atraso
                 if let atraso {
@@ -412,10 +412,6 @@ final class ServicoLancamento {
                 aoMudar?()
                 if let erro = pronta.erroCaptura {
                     processamento.finalizar(id: id, .erro, motivo: erro)
-                    return
-                }
-                if !identificados {
-                    processamento.finalizar(id: id, .erro, motivo: "Não foi possível identificar os falantes. O áudio continua guardado.")
                     return
                 }
                 guard pronta.pendentes?.isEmpty != false else {
@@ -715,6 +711,7 @@ final class ServicoLancamento {
         let lote = trechos.map { novo in
             var trecho = TrechoLongo(inicio: novo.inicio, fim: novo.fim, voz: novo.voz, texto: novo.texto)
             trecho.id = novo.id
+            trecho.prosodia = novo.prosodia
             if novo.fonte == .mic { trecho.origem = "microfone" }
             return trecho
         }

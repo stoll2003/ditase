@@ -16,6 +16,8 @@ em [GGUF Q4_K_M quantizado pela Unsloth](https://huggingface.co/unsloth/Qwen3.5-
 | **llama.cpp & ggml** | `v1.0.0` (`b12359`, commit `b1b770d90`) | Binário `llama-server` e bibliotecas dinâmicas (`libllama`, `libmtmd`, `libggml*`) embutidos em `Contents/Resources/llama/` para limpeza de texto e resumo local via Metal/Accelerate | MIT |
 | **BoringSSL** | revisão fixada pelo build oficial `b12359` do llama.cpp | Vinculada estaticamente em `libllama-server-impl.dylib` e `libllama-common.1.dylib` (TLS do cpp-httplib; o Dita.se usa o servidor só em `127.0.0.1`) | Apache-2.0 |
 | **FluidAudio** | `0.18.3` (`c8b41f98`) | Framework Swift/Core ML vinculado ao aplicativo para reconhecimento de fala (Parakeet) e separação de falantes (Sortformer); inclui NemoTextProcessing, fastcluster, VBx e recursos de G2P (ver seção 2.1) | Apache-2.0 (subcomponentes: ver seção 2.1) |
+| [opus-decoder](https://github.com/TadeuszWolfGang/Rusopus) | `0.1.1` | Decodificação das mensagens de voz Opus no Windows | Apache-2.0 |
+| [Symphonia](https://github.com/pdeljanov/Symphonia) | `0.5.5` | Leitura de contêineres Ogg e decodificação de áudio no Windows | MPL-2.0 |
 | **React & React DOM** | `19.3.1` | Biblioteca de interface de usuário empacotada em `Contents/Resources/ui/` | MIT |
 | **Radix UI** | `1.8.1` | Primitivos de componentes acessíveis da interface web | MIT |
 | **Tailwind CSS** | `4.3.5` | Estilização utilitária da interface web | MIT |

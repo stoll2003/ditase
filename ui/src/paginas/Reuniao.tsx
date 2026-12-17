@@ -15,7 +15,7 @@ import { ProgressBar } from "@/components/ui/progress-bar";
 import { StatusPill, Tag } from "@/components/ui/status-pill";
 import { Inset, Panel, Shell, ShellHeader } from "@/components/ui/surface";
 import { SearchField } from "@/components/ui/text-field";
-import { blocos, copiarTexto, tempo, textoDoDocumento, type FonteReuniao, type Lancamento, type Reuniao as DadosReuniao } from "@/lib/lancamento";
+import { blocos, documentoCompleto, copiarTexto, pessoas, tempo, textoDoDocumento, type FonteReuniao, type Lancamento, type Reuniao as DadosReuniao } from "@/lib/lancamento";
 import { cn } from "@/lib/utils";
 import { plural } from "@/lib/formato";
 import { plataforma } from "@/lib/plataforma";
@@ -64,7 +64,8 @@ function AoVivo({ reuniao }: { reuniao: DadosReuniao }) {
       <EditarNome nome={reuniao.nome} rotulo="Dar nome à reunião" salvar={(nome) => mudarTitulo(reuniao, nome)} />
       <span className="font-mono tabular-nums text-muted-foreground">{tempo(reuniao.duracao ?? 0)}</span>
     </span>} subtitle={fonteTexto(reuniao.fonte, plataforma() === "windows")}
-      aside={<><Button icon={pausada ? Play : Pause} onClick={() => void acaoLocal("pausar", { id: reuniao.id })}>{pausada ? "Retomar" : "Pausar"}</Button>
+      aside={<>{reuniao.trechos.length > 0 && <Copiar texto={async () => textoDoDocumento(reuniao)} />}
+        <Button icon={pausada ? Play : Pause} onClick={() => void acaoLocal("pausar", { id: reuniao.id })}>{pausada ? "Retomar" : "Pausar"}</Button>
         <Button variant="danger" icon={Stop} onClick={() => void acaoLocal("encerrar", { id: reuniao.id })}>Encerrar</Button></>} />
     {reuniao.avisoCaptura && <p role="status" className="px-3 pb-2 text-sm text-warning">{reuniao.avisoCaptura}</p>}
     <div className="px-3 pb-3"><AvisosDeAudio reuniao={reuniao} /><StatusPill tone={pausada || (reuniao.atraso ?? 0) > 4 ? "warning" : "neutral"} icon={(reuniao.atraso ?? 0) > 4 ? Clock : undefined}>
@@ -91,7 +92,7 @@ function ReuniaoSalva({ reuniao, finalizando = false }: { reuniao: DadosReuniao;
   const trechos = todos.filter((t) => t.texto.toLocaleLowerCase("pt-BR").includes(busca.trim().toLocaleLowerCase("pt-BR")));
   return <Shell>
     <ShellHeader className="flex-wrap" icon={UsersThree} title={<EditarNome nome={reuniao.nome} rotulo="Dar nome à reunião" salvar={(nome) => mudarTitulo(reuniao, nome)} />}
-      subtitle={`${dia(reuniao.criadoEm)} · ${tempo(reuniao.duracao ?? 0)} · ${plural(reuniao.vozes.length, "voz", "vozes")}`}
+      subtitle={`${dia(reuniao.criadoEm)} · ${tempo(reuniao.duracao ?? 0)} · ${plural(pessoas(reuniao).length, "voz", "vozes")}`}
       aside={<><Copiar texto={textoDoDocumento(reuniao)} rotulo="Copiar tudo" /><Exportar doc={reuniao} resumo={reuniao.resumo ?? []} />
         {!finalizando && <Menu trigger={<IconButton size="sm" label="Mais ações" icon={DotsThree} />} groups={[{ items: [
           { id: "resumir", label: "Gerar resumo de novo", onSelect: () => void acaoLocal("resumir", { id: reuniao.id }) },
@@ -104,7 +105,7 @@ function ReuniaoSalva({ reuniao, finalizando = false }: { reuniao: DadosReuniao;
     <Panel className="p-4">
       {(reuniao.erroCaptura || reuniao.avisoCaptura) && <p role="status" className="mb-3 text-sm text-warning">{reuniao.erroCaptura ?? reuniao.avisoCaptura}</p>}
       <AvisosDeAudio reuniao={reuniao} />
-      {reuniao.falantes === "indisponivel" && <p className="mb-3 text-sm text-warning">Os falantes da chamada não foram identificados.</p>}
+      {reuniao.falantes === "indisponivel" && !reuniao.baixaConfianca && <p className="mb-3 text-sm text-warning">Os falantes da chamada não foram identificados.</p>}
       <Inset className="mb-4 p-4">
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <h3 className="text-[0.8125rem] font-semibold">Resumo</h3>
@@ -132,8 +133,12 @@ function ReuniaoSalva({ reuniao, finalizando = false }: { reuniao: DadosReuniao;
 
 function ReuniaoArquivada({ reuniao }: { reuniao: DadosReuniao }) {
   const { dados, erro, recarregar } = useDados<DadosReuniao | null>("lancamento.documento", { id: reuniao.id }, ["lancamento"]);
-  if (erro) return <ErroDeLeitura erro={erro} recarregar={recarregar} />;
-  return dados ? <ReuniaoSalva reuniao={dados} /> : <p role="status">Carregando transcrição…</p>;
+  return <>
+    {dados && <ReuniaoSalva reuniao={dados} />}
+    {erro && <ErroDeLeitura erro={erro} recarregar={recarregar} />}
+    {!erro && dados === undefined && <p role="status">Carregando transcrição…</p>}
+    {!erro && dados === null && <ErroDeLeitura erro="Reunião indisponível." recarregar={recarregar} />}
+  </>;
 }
 
 export function Reuniao({ dados, ditando, erro, recarregar }: {
@@ -181,6 +186,7 @@ export function Reuniao({ dados, ditando, erro, recarregar }: {
           {r.erroCaptura && <p className="text-sm text-warning">{r.erroCaptura}</p>}
           {r.erroProcessamento && <p className="text-sm text-warning">{r.erroProcessamento}</p>}
           <AvisosDeAudio reuniao={r} /></div>
+        {(r.trechos.length > 0 || !!r.palavras) && <Copiar rotulo="Copiar trechos" texto={async () => textoDoDocumento(await documentoCompleto(r))} />}
         <Button disabled={!!atual} onClick={() => void acaoLocal("recuperar", { id: r.id })}>Recuperar transcrição</Button>
         <Button variant="quiet" disabled={!!atual} onClick={() => confirmarDescarte(r)}>Descartar áudio</Button>
       </Inset>)}
@@ -202,7 +208,7 @@ export function Reuniao({ dados, ditando, erro, recarregar }: {
             onClick={() => selecionar(r.id)} type="button">
             <span className="block text-sm font-medium">{r.nome}</span>
             <span className="line-clamp-2 text-[0.8125rem] text-muted-foreground">{r.resumo?.[0] ?? r.trechos[0]?.texto ?? r.previa}</span>
-            <span className="text-xs tabular-nums text-muted-foreground">{tempo(r.duracao ?? 0)} · {r.vozes.length} vozes</span>
+            <span className="text-xs tabular-nums text-muted-foreground">{tempo(r.duracao ?? 0)} · {plural(pessoas(r).length, "voz", "vozes")}</span>
           </button>}
       </div>)}
     </div></Secao>}

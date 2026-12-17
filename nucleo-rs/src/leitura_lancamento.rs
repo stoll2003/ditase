@@ -121,7 +121,7 @@ impl ArmazemLancamento {
                 _ => {}
             }
         }
-        let mut s=db.prepare("SELECT id,fonte,inicio,fim,CASE WHEN ? THEN '' ELSE texto END,COALESCE(voz_final,voz),divergente FROM lt_trechos WHERE documento=? AND versao=? ORDER BY inicio,fonte,id")?;
+        let mut s=db.prepare("SELECT id,fonte,inicio,fim,CASE WHEN ? THEN '' ELSE texto END,COALESCE(voz_final,voz),divergente,(SELECT sinais FROM lt_prosodia WHERE trecho=lt_trechos.id) FROM lt_trechos WHERE documento=? AND versao=? ORDER BY inicio,fonte,id")?;
         let mut rows = s.query(params![leve, id, versao])?;
         let mut vistos = HashSet::new();
         let mut pessoas = 0;
@@ -140,6 +140,7 @@ impl ArmazemLancamento {
                 let nome = match voz.as_str() {
                     "voce" => "Você".into(),
                     "chamada" => "Chamada".into(),
+                    "sobreposicao" => "Vozes simultâneas".into(),
                     "desconhecida" => "Voz não identificada".into(),
                     _ => {
                         pessoas += 1;
@@ -165,6 +166,7 @@ impl ArmazemLancamento {
                     origem: (r.get::<_, String>(1)? == "mic").then(|| "microfone".into()),
                     voz_manual: manual.is_some().then_some(true),
                     divergente: r.get::<_, bool>(6)?.then_some(true),
+                    prosodia: r.get(7)?,
                     ..Default::default()
                 })
             }

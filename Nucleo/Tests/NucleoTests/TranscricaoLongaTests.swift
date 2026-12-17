@@ -6,9 +6,25 @@ final class TranscricaoLongaTests: XCTestCase {
     func testAlinhaPelaMaiorSobreposicaoEAceitaIncerteza() {
         let vozes = [FaixaDeVoz(voz: "a", inicio: 0, fim: 2), FaixaDeVoz(voz: "b", inicio: 1, fim: 3)]
         XCTAssertEqual(AlinhamentoDeVoz.identificar(inicio: 0, fim: 0.5, faixas: vozes), "a")
-        XCTAssertEqual(AlinhamentoDeVoz.identificar(inicio: 1.2, fim: 1.6, faixas: vozes), "desconhecida")
+        XCTAssertEqual(AlinhamentoDeVoz.identificar(inicio: 1.2, fim: 1.6, faixas: vozes), "sobreposicao")
         XCTAssertEqual(AlinhamentoDeVoz.identificar(inicio: 2.4, fim: 2.9, faixas: vozes), "b")
         XCTAssertEqual(AlinhamentoDeVoz.identificar(inicio: 5, fim: 6, faixas: vozes), "desconhecida")
+    }
+
+    func testEmpateEmTrocaDeVozNaoConfundeComFalaSimultanea() {
+        let vozes = [FaixaDeVoz(voz: "a", inicio: 0, fim: 1), FaixaDeVoz(voz: "b", inicio: 1, fim: 2)]
+        XCTAssertEqual(AlinhamentoDeVoz.identificar(inicio: 0.5, fim: 1.5, faixas: vozes), "desconhecida")
+    }
+
+    func testArquivoCurtoDistingueFragmentoIsoladoDeInterrupcao() {
+        let principal = FaixaDeVoz(voz: "a", inicio: 0, fim: 10)
+        let eco = FaixaDeVoz(voz: "b", inicio: 10, fim: 10.5)
+        let interrupcao = FaixaDeVoz(voz: "b", inicio: 4, fim: 4.5)
+        let borda = FaixaDeVoz(voz: "b", inicio: 9.9, fim: 10.5)
+        XCTAssertEqual(ProcessadorDeArquivo.filtrarVozesBreves([principal, borda]), [principal, borda])
+        XCTAssertEqual(ProcessadorDeArquivo.filtrarVozesBreves([principal, eco]), [principal])
+        XCTAssertEqual(ProcessadorDeArquivo.filtrarVozesBreves([principal, interrupcao]), [principal, interrupcao])
+        XCTAssertEqual(ProcessadorDeArquivo.filtrarVozesBreves([principal, eco, interrupcao]), [principal, eco, interrupcao])
     }
 
     func testVizinhancaDeJanelasNaoDuplicaPalavraENaoPerdeSobreposicaoDeFontes() {

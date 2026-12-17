@@ -33,6 +33,12 @@ pub(crate) fn inserir(
         }
     }
     c.prepare_cached("INSERT INTO lt_trechos(id,documento,versao,fonte,inicio,fim,texto,voz,criado_em) VALUES(?,?,?,?,?,?,?,?,?)")?.execute(params![id,doc,versao,t.fonte.nome(),t.inicio,t.fim,t.texto,t.voz,agora()])?;
+    if let Some(sinais) = &t.prosodia {
+        c.execute(
+            "INSERT INTO lt_prosodia(trecho, sinais) VALUES (?, ?)",
+            params![id, sinais],
+        )?;
+    }
     Ok(Some(TrechoNovo { id, ..t.clone() }))
 }
 impl ArmazemLancamento {
@@ -128,7 +134,7 @@ impl ArmazemLancamento {
         rows.collect()
     }
     pub fn trechos(&self, doc: &str) -> SqlResult<Vec<TrechoNovo>> {
-        let mut s=self.db.prepare("SELECT t.id,t.fonte,t.inicio,t.fim,t.texto,COALESCE((SELECT valor FROM lt_edicoes WHERE documento=t.documento AND versao=t.versao AND tipo='vozTrecho' AND alvo=t.id ORDER BY id DESC LIMIT 1),t.voz_final,t.voz) FROM lt_trechos t JOIN lt_documentos d ON d.id=t.documento WHERE d.id=? AND t.versao=COALESCE(d.versao_ativa,'') ORDER BY t.inicio,t.fim,t.id")?;
+        let mut s=self.db.prepare("SELECT t.id,t.fonte,t.inicio,t.fim,t.texto,COALESCE((SELECT valor FROM lt_edicoes WHERE documento=t.documento AND versao=t.versao AND tipo='vozTrecho' AND alvo=t.id ORDER BY id DESC LIMIT 1),t.voz_final,t.voz),(SELECT sinais FROM lt_prosodia WHERE trecho=t.id) FROM lt_trechos t JOIN lt_documentos d ON d.id=t.documento WHERE d.id=? AND t.versao=COALESCE(d.versao_ativa,'') ORDER BY t.inicio,t.fim,t.id")?;
         let rows = s.query_map([doc], |r| {
             Ok(TrechoNovo {
                 id: r.get(0)?,
@@ -137,6 +143,7 @@ impl ArmazemLancamento {
                 fim: r.get(3)?,
                 texto: r.get(4)?,
                 voz: r.get(5)?,
+                prosodia: r.get(6)?,
             })
         })?;
         rows.collect()

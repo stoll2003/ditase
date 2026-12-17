@@ -6,6 +6,11 @@ const reuniao = {
   ...documento("r1", "Reunião de teste", "pronta", "Texto reconhecido na reunião."),
   fonte: "macEMicrofone",
 };
+arquivo.baixaConfianca = true;
+arquivo.trechos[0].prosodia = "Voz mais intensa";
+reuniao.falantes = "indisponivel";
+let erroDocumento;
+let copiado;
 let pronto = false;
 let progresso = 0;
 const motivo = () => `Baixando o modelo de fala: ${progresso}%`;
@@ -46,7 +51,7 @@ window.__TAURI__ = {
           disponivel: pronto,
           ...(pronto ? {} : { motivoIndisponibilidade: motivo() }),
           permissoes: { audioSistema: "concedida", microfone },
-          arquivos: arquivoSalvo ? [leve(arquivo)] : [],
+          arquivos: arquivoSalvo ? [leve(arquivo), documento("cancelado", "anterior.wav", "cancelado", "")] : [],
           anteriores: reuniaoSalva ? [leve(reuniao)] : [],
           reuniao: reuniaoAtiva ? { ...leve(reuniao), fase: "gravando" } : undefined,
         });
@@ -65,7 +70,11 @@ window.__TAURI__ = {
         reuniaoSalva = true;
         emitir("lancamento");
         return "true";
+      case "copiar":
+        copiado = params.texto;
+        return "true";
       case "lancamento.documento":
+        if (erroDocumento) throw erroDocumento;
         return JSON.stringify(params.id === arquivo.id ? arquivo : reuniao);
       default: throw new Error("Método inesperado: " + metodo);
     }
@@ -101,6 +110,13 @@ try {
   botao("Escolher arquivo").click();
   await esperar("A transcrição do arquivo não apareceu", () => temTexto(arquivo.trechos[0].texto));
 
+  erroDocumento = "Falha temporária ao abrir documento";
+  emitir("lancamento");
+  await esperar("Erro de atualização ausente", () => temTexto(erroDocumento));
+  botao("Copiar").click();
+  await esperar("A cópia do arquivo visível depende de outra leitura", () => copiado === arquivo.trechos[0].texto);
+  if (!temTexto(arquivo.trechos[0].prosodia)) throw new Error("Indicação de voz ausente");
+  erroDocumento = undefined;
   botao("Reunião").click();
   await esperar("Reunião não pediu permissão", () => botao("Começar reunião")?.disabled);
   microfone = "concedida";
@@ -111,6 +127,13 @@ try {
   botao("Encerrar").click();
   await esperar("A transcrição da reunião não apareceu", () => temTexto(reuniao.trechos[0].texto));
 
+  erroDocumento = "Falha ao atualizar reunião";
+  emitir("lancamento");
+  await esperar("Erro de reunião ausente", () => temTexto(erroDocumento));
+  if (!temTexto(reuniao.trechos[0].texto)) throw new Error("A reunião sumiu durante a atualização");
+  botao("Copiar tudo").click();
+  await esperar("Reunião sem falantes não copiou", () => copiado?.includes(reuniao.trechos[0].texto));
+  erroDocumento = undefined;
   erroEstado = "SQLite temporariamente indisponível";
   emitir("lancamento");
   await esperar("Falha da ponte não apareceu na Reunião", () => temTexto(erroEstado) && botao("Começar reunião")?.disabled);
@@ -119,7 +142,7 @@ try {
   erroEstado = undefined;
   botao("Tentar carregar de novo").click();
   await esperar("A nova tentativa não reabilitou Arquivos", () => botao("Escolher arquivo")?.disabled === false);
-  resultado.textContent = "PASSOU: percentual do download, modelo, arquivo, microfone, reunião, falha da ponte e nova tentativa.";
+  resultado.textContent = "PASSOU: download, arquivo cancelado, prosódia, microfone, cópia de arquivo e reunião durante falha da ponte e nova tentativa.";
   resultado.dataset.estado = "passou";
 } catch (erro) {
   resultado.textContent = "FALHOU: " + erro.message;

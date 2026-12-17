@@ -1,11 +1,11 @@
 import { chamar, dentroDoApp } from "./ponte";
 
-export type Trecho = { id: string; inicio: number; fim: number; voz: string; texto: string; parcial?: boolean };
+export type Trecho = { id: string; inicio: number; fim: number; voz: string; texto: string; parcial?: boolean; prosodia?: string };
 export type Voz = { id: string; nome: string };
 export type Documento = { id: string; nome: string; criadoEm: number; duracao?: number; vozes: Voz[]; trechos: Trecho[]; baixaConfianca?: boolean; bruto?: string;
   /** Só nas listas leves, quando os trechos não vêm. */
   palavras?: number; previa?: string | null };
-export type FaseArquivo = "naFila" | "decodificando" | "transcrevendo" | "diarizando" | "pronto" | "formatoNaoSuportado" | "semFala" | "falhou";
+export type FaseArquivo = "cancelado" | "naFila" | "decodificando" | "transcrevendo" | "diarizando" | "pronto" | "formatoNaoSuportado" | "semFala" | "falhou";
 export type Arquivo = Documento & { fase: FaseArquivo; progresso?: number; motivo?: string; processamento?: number };
 export type FonteReuniao = "macEMicrofone" | "mac";
 export type PeriodoDeAudio = { inicio: number; fim: number; fonte: "mic" | "mac"; motivo: string };
@@ -47,11 +47,15 @@ export function mesclarLancamento(novo: Lancamento, anterior?: Lancamento): Lanc
 }
 
 export async function documentoCompleto<T extends Documento>(doc: T): Promise<T> {
-  return dentroDoApp() ? (await chamar<T | null>("lancamento.documento", { id: doc.id })) ?? doc : doc;
+  // As listas leves não trazem trechos. Um documento aberto já contém o texto exibido.
+  if (doc.trechos.length || !dentroDoApp()) return doc;
+  const completo = await chamar<T | null>("lancamento.documento", { id: doc.id });
+  if (!completo || completo.id !== doc.id) throw new Error("Não foi possível abrir a transcrição.");
+  return completo;
 }
 
 export type Formato = "txt" | "md" | "srt" | "vtt";
-export const extensoes = "mp3,m4a,wav,aac,flac,ogg,mp4,mov,m4v,webm".split(",");
+export const extensoes = "mp3,m4a,wav,aac,flac,ogg,oga,opus,mp4,mov,m4v,webm".split(",");
 export const aceite = extensoes.map((ext) => "." + ext).join(",");
 export const extensao = (nome: string) => nome.split(".").pop()?.toLowerCase() ?? "";
 export const arquivoEmCurso = (arquivo: Arquivo) => ["decodificando", "transcrevendo", "diarizando"].includes(arquivo.fase);
@@ -61,12 +65,13 @@ export const tempo = (segundos: number) => {
   const s = String(total % 60).padStart(2, "0");
   return minutos >= 60 ? `${Math.floor(minutos / 60)}:${String(minutos % 60).padStart(2, "0")}:${s}` : `${String(minutos).padStart(2, "0")}:${s}`;
 };
+export const pessoas = (doc: Documento) => doc.vozes.filter((voz) => voz.id !== "sobreposicao" && voz.id !== "desconhecida");
 export const nomeDaVoz = (doc: Documento, id: string) => doc.vozes.find((v) => v.id === id)?.nome ?? "Voz não identificada";
 export function blocos(trechos: Trecho[]): Trecho[] {
   const resultado: Trecho[] = [];
   for (const trecho of trechos) {
     const anterior = resultado.at(-1);
-    if (anterior && !anterior.parcial && !trecho.parcial && anterior.voz === trecho.voz && trecho.inicio - anterior.fim < 8 && trecho.inicio >= anterior.inicio) {
+    if (anterior && !anterior.parcial && !trecho.parcial && anterior.voz === trecho.voz && anterior.prosodia === trecho.prosodia && trecho.inicio - anterior.fim < 8 && trecho.inicio >= anterior.inicio) {
       resultado[resultado.length - 1] = { ...anterior, fim: trecho.fim, texto: anterior.texto + " " + trecho.texto };
     } else resultado.push(trecho);
   }
@@ -88,16 +93,17 @@ export function textoDoDocumento(doc: Documento, formato: Formato = "txt", corri
       return `${vtt ? "" : i + 1 + "\n"}${carimbo(t.inicio, vtt ? "." : ",")} --> ${carimbo(t.fim, vtt ? "." : ",")}\n${vtt ? `<v ${escapar(nome)}>${escapar(texto)}` : (doc.vozes.length > 1 ? `[${nome}] ` : "") + texto}`;
     }).join("\n\n") + "\n";
   }
-  const corpo = blocos(doc.trechos).map((t) => {
+  const corpo = doc.trechos.length ? blocos(doc.trechos).map((t) => {
     const rotulo = `[${tempo(t.inicio)}] ${nomeDaVoz(doc, t.voz)}`;
     return corrido ? t.texto : formato === "md" ? `**${rotulo}:** ${t.texto}` : `${rotulo}\n${t.texto}`;
-  }).join("\n\n");
+  }).join("\n\n") : doc.bruto ?? "";
   if (corrido) return corpo;
   const cabecalho = formato === "md" ? `# ${doc.nome}\n\n${new Date(doc.criadoEm * 1000).toLocaleString("pt-BR")} · ${tempo(doc.duracao ?? 0)}\n\n` : "";
   const blocoResumo = resumo?.length ? "Resumo gerado localmente pelo Qwen\n\n" + resumo.map((item) => "- " + item).join("\n") + "\n\nTranscrição\n\n" : "";
   return cabecalho + blocoResumo + corpo;
 }
 export async function copiarTexto(texto: string) {
+  if (!texto.trim()) throw new Error("Ainda não há texto para copiar.");
   if (dentroDoApp()) { await chamar("copiar", { texto }); return; }
   await navigator.clipboard.writeText(texto);
 }

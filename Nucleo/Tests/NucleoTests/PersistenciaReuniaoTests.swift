@@ -240,6 +240,12 @@ final class PersistenciaReuniaoTests: XCTestCase {
         XCTAssertFalse(r2)
         XCTAssertTrue(try amb.armazem.blocos(documento: doc).allSatisfy { amb.disco.existe($0) })
         XCTAssertTrue(try amb.armazem.recuperaveis(excluindo: nil).contains { $0.id == doc })
+        let texto = try amb.textos(doc)
+        XCTAssertFalse(texto.isEmpty)
+        let semFaixas = try await p.passadaFinal(Identificador([]))
+        XCTAssertFalse(semFaixas)
+        XCTAssertEqual(try amb.textos(doc), texto)
+        XCTAssertTrue(try amb.armazem.blocos(documento: doc).allSatisfy { amb.disco.existe($0) })
         let r3 = try await p.passadaFinal(Identificador([FaixaDeVoz(voz: "x", inicio: 0, fim: 5)]))
 
         XCTAssertTrue(r3)
@@ -375,6 +381,20 @@ final class PersistenciaReuniaoTests: XCTestCase {
         XCTAssertFalse(try publicar(amb, antiga, "antiga"))
         XCTAssertEqual(try amb.textos(doc), ["nova"])
         XCTAssertEqual(try amb.armazem.versoes(documento: doc).first { $0.id == antiga.id }?.estado, "superada")
+    }
+
+    func testArquivoMantemTextoQuandoIdentificadorFalha() async throws {
+        let amb = try Ambiente()
+        let doc = UUID().uuidString
+        let roteiro = Sintetico.roteiro(["mensagem", "recebida"], inicio: 0.5)
+        let pcm = PCMEmMemoria(amostras: Sintetico.pcm(roteiro, segundos: 3))
+        let processador = ProcessadorDeArquivo(armazem: amb.armazem, reconhecedor: Oraculo(roteiro),
+                                               identificador: Identificador([], falhar: true))
+        let versao = try amb.armazem.criarVersao(documento: doc, nome: "voz.opus", origem: "voz.opus")
+        let resultado = try await processador.transcrever(versao: versao, pcm: pcm, wav: URL(fileURLWithPath: "voz.wav"))
+        XCTAssertEqual(resultado, .publicada)
+        XCTAssertEqual(try amb.palavras(doc), ["mensagem", "recebida"])
+        XCTAssertEqual(try amb.armazem.documento(doc)?.baixaConfianca, true)
     }
 
     func testArquivoQueMudaDuranteATentativaNaoPublica() async throws {

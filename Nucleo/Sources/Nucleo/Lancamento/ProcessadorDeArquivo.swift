@@ -78,7 +78,15 @@ public struct ProcessadorDeArquivo: Sendable {
         var baixa = false
         if let identificador, let wav, !palavras.isEmpty {
             await progresso("diarizando", nil)
-            faixas = try await identificador.faixas(wav: wav)
+            do {
+                faixas = try await identificador.faixas(wav: wav)
+                if total <= taxaLancamento * 120 { faixas = Self.filtrarVozesBreves(faixas) }
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                // O reconhecimento já terminou. A falha de diarização só afeta os rótulos.
+                baixa = true
+            }
             await progresso("diarizando", 1)
         }
         try Task.checkCancellation()
@@ -90,7 +98,8 @@ public struct ProcessadorDeArquivo: Sendable {
             guard !texto.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
             if grupo.voz == "desconhecida" && identificador != nil { baixa = true }
             trechos.append(TrechoNovo(id: "\(versao.documento)|\(versao.id)|\(n)", fonte: .arquivo, inicio: grupo.inicio, fim: grupo.fim,
-                                      texto: texto, voz: grupo.voz))
+                                      texto: texto, voz: grupo.voz,
+                                      prosodia: Prosodia.arquivo(pcm, inicio: grupo.inicio, fim: grupo.fim, texto: grupo.texto)))
         }
         try conferirEntrada()
         try Task.checkCancellation()
@@ -130,15 +139,39 @@ public struct ProcessadorDeArquivo: Sendable {
     }
 
     /// Agrupa palavras por voz, pausa, duração e pontuação final.
+    /// Em mensagem curta dominada por uma voz, descarta apenas o rótulo de uma
+    /// aparição isolada junto à borda da fala. Mantém recorrências e sobreposição.
+    static func filtrarVozesBreves(_ faixas: [FaixaDeVoz]) -> [FaixaDeVoz] {
+        let porVoz = Dictionary(grouping: faixas, by: \.voz)
+        let tempos = porVoz.mapValues { $0.reduce(0) { $0 + max(0, $1.fim - $1.inicio) } }
+        guard let principal = tempos.max(by: { $0.value < $1.value }),
+              principal.value >= tempos.values.reduce(0, +) * 0.9,
+              let dominantes = porVoz[principal.key] else { return faixas }
+        return faixas.filter { faixa in
+            guard faixa.voz != principal.key, porVoz[faixa.voz]?.count == 1,
+                  faixa.fim - faixa.inicio < 0.8 else { return true }
+            if dominantes.contains(where: { $0.inicio < faixa.fim && $0.fim > faixa.inicio }) { return true }
+            return !dominantes.contains {
+                abs($0.fim - faixa.inicio) <= 0.12 || abs($0.inicio - faixa.fim) <= 0.12
+            }
+        }
+    }
+
     static func agrupar(_ palavras: [PalavraReconhecida], faixas: [FaixaDeVoz], comFalantes: Bool)
         -> [(inicio: Double, fim: Double, voz: String, texto: String)] {
         var saida: [(inicio: Double, fim: Double, voz: String, texto: String)] = []
         let ordenadas = faixas.sorted { $0.inicio < $1.inicio }
+        let unicaVoz = Set(ordenadas.map(\.voz)).count == 1 ? ordenadas.first?.voz : nil
         var primeiro = 0
         for palavra in palavras {
             while primeiro < ordenadas.count, ordenadas[primeiro].fim <= palavra.inicio { primeiro += 1 }
             let candidatas = Array(ordenadas[primeiro...].prefix { $0.inicio < palavra.fim })
-            let voz = comFalantes ? AlinhamentoDeVoz.identificar(inicio: palavra.inicio, fim: palavra.fim, faixas: candidatas) : "desconhecida"
+            var voz = comFalantes ? AlinhamentoDeVoz.identificar(inicio: palavra.inicio, fim: palavra.fim, faixas: candidatas) : "desconhecida"
+            if comFalantes, voz == "desconhecida", let unicaVoz {
+                let anterior = primeiro > 0 ? ordenadas[primeiro - 1].fim : -Double.infinity
+                let seguinte = primeiro < ordenadas.count ? ordenadas[primeiro].inicio : Double.infinity
+                if min(palavra.inicio - anterior, seguinte - palavra.fim) <= 0.8 { voz = unicaVoz }
+            }
             if var ultimo = saida.last, ultimo.voz == voz, palavra.inicio - ultimo.fim < 1.2, palavra.fim - ultimo.inicio <= 15,
                !ultimo.texto.hasSuffix("."), !ultimo.texto.hasSuffix("?"), !ultimo.texto.hasSuffix("!") {
                 ultimo.texto += " " + palavra.texto

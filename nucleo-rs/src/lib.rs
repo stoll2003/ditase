@@ -27,6 +27,7 @@ pub use armazem_lancamento::*;
 pub mod coletor_de_reuniao;
 pub mod processador_de_arquivo;
 pub mod processador_de_reuniao;
+mod prosodia;
 pub use coletor_de_reuniao::*;
 pub use processador_de_arquivo::*;
 pub use processador_de_reuniao::*;

@@ -275,6 +275,7 @@ impl<'a> ProcessadorDeReuniao<'a> {
             Costura::trechos(&decisao.confirmadas, self.documento, f, g, None)
                 .into_iter()
                 .map(|t| TrechoNovo {
+                    prosodia: crate::prosodia::reuniao(&audio, de, &t),
                     texto: self.preparado(&t.texto),
                     voz: f.voz_ao_vivo().into(),
                     ..t
@@ -461,6 +462,7 @@ impl<'a> ProcessadorDeReuniao<'a> {
                 Costura::trechos(&palavras, self.documento, p.fonte, p.geracao, None)
                     .into_iter()
                     .map(|t| TrechoNovo {
+                        prosodia: crate::prosodia::reuniao(&audio, de, &t),
                         texto: self.preparado(&t.texto),
                         ..t
                     })
@@ -539,6 +541,8 @@ impl<'a> ProcessadorDeReuniao<'a> {
                                     AlinhamentoDeVoz::identificar(t.inicio, t.fim, &faixas),
                                 );
                             }
+                            // Sem nenhuma atribuição útil, preserve o áudio para outra tentativa.
+                            identificados = atribuicao.values().any(|voz| voz != "desconhecida");
                         }
                         Err(_) => identificados = false,
                     }

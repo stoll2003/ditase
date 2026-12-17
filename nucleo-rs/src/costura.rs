@@ -96,6 +96,7 @@ pub struct ResultadoCostura {
 }
 #[derive(Debug, Clone, PartialEq)]
 pub struct TrechoNovo {
+    pub prosodia: Option<String>,
     pub id: String,
     pub fonte: FonteDeAudio,
     pub inicio: f64,
@@ -195,6 +196,7 @@ impl Costura {
             }
             *n += 1;
             saida.push(TrechoNovo {
+                prosodia: None,
                 id,
                 inicio: p.inicio,
                 fim: p.fim,

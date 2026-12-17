@@ -18,6 +18,7 @@ public struct TrechoLongo: Codable, Equatable, Sendable {
     public var fim: Double
     public var voz: String
     public var texto: String
+    public var prosodia: String?
     public var parcial: Bool
     public var vozManual: Bool?
     /// "microfone" quando veio da fonte local da reunião. Ausente para o áudio do Mac e arquivos.
@@ -110,8 +111,13 @@ public struct TranscricaoLonga: Codable, Equatable, Sendable {
         vozes = trechos.compactMap {
             let id = $0.voz
             guard vistos.insert(id).inserted else { return nil }
-            let nome = id == "voce" ? "Você" : id == "desconhecida" ? "Voz não identificada"
-                : "Pessoa " + String(vistos.subtracting(["voce", "desconhecida"]).count)
+            let nome: String
+            switch id {
+            case "voce": nome = "Você"
+            case "desconhecida": nome = "Voz não identificada"
+            case "sobreposicao": nome = "Vozes simultâneas"
+            default: nome = "Pessoa " + String(vistos.subtracting(["voce", "desconhecida", "sobreposicao"]).count)
+            }
             return anteriores[id] ?? VozLonga(id: id, nome: nome)
         }
     }
@@ -231,6 +237,10 @@ public enum AlinhamentoDeVoz {
             }
         }
         let melhores = sobreposicoes.values.sorted(by: >)
+        // A soma das coberturas menos a duração é o mínimo de fala simultânea.
+        let duracao = fim - inicio
+        if melhores.count >= 2, melhores[1] >= duracao * 0.75,
+           melhores[0] + melhores[1] - duracao >= 0.2 { return "sobreposicao" }
         guard let melhor = melhores.first, melhor >= (fim - inicio) * 0.45,
               melhor - (melhores.dropFirst().first ?? 0) > 0.02
         else { return "desconhecida" }

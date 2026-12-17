@@ -31,6 +31,8 @@ CREATE TABLE IF NOT EXISTS lt_trechos (
     inicio REAL NOT NULL, fim REAL NOT NULL, texto TEXT NOT NULL, voz TEXT NOT NULL, voz_final TEXT,
     divergente INTEGER NOT NULL DEFAULT 0, origem_legado TEXT UNIQUE, criado_em REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS lt_prosodia (
+    trecho TEXT PRIMARY KEY REFERENCES lt_trechos(id) ON DELETE CASCADE, sinais TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS lt_trechos_doc ON lt_trechos (documento, versao, inicio);
 CREATE INDEX IF NOT EXISTS lt_trechos_centro ON lt_trechos (documento, fonte, (inicio + fim) * 8000) WHERE versao='';
 CREATE TABLE IF NOT EXISTS lt_edicoes (

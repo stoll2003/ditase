@@ -12,13 +12,14 @@ import { ProgressBar } from "@/components/ui/progress-bar";
 import { StatusPill, type StatusTone } from "@/components/ui/status-pill";
 import { IconTile, Panel, Shell, ShellHeader } from "@/components/ui/surface";
 import { SearchField } from "@/components/ui/text-field";
-import { arquivoEmCurso, blocos, documentoCompleto, extensao, tempo, textoDoDocumento, type Arquivo, type FaseArquivo, type Lancamento } from "@/lib/lancamento";
+import { arquivoEmCurso, blocos, documentoCompleto, extensao, pessoas, tempo, textoDoDocumento, type Arquivo, type FaseArquivo, type Lancamento } from "@/lib/lancamento";
 import { cn } from "@/lib/utils";
 import { plural } from "@/lib/formato";
 import { plataforma } from "@/lib/plataforma";
 
 function fasesDaPlataforma(win: boolean): Record<FaseArquivo, [string, string, StatusTone]> {
   return {
+    cancelado: ["Cancelado", "A transcrição foi interrompida.", "neutral"],
     naFila: ["Na fila", "Aguardando o arquivo anterior terminar", "neutral"],
     decodificando: ["Lendo o áudio", "Convertendo o arquivo para 16 kHz mono", "brand"],
     transcrevendo: ["Transcrevendo", "Reconhecendo a fala no Parakeet Ultra", "brand"],
@@ -46,7 +47,8 @@ function ArquivoAberto(props: Cartao) {
 }
 
 function ConteudoArquivo({ arquivo, aberto, alternar, bruto, mostrarBruto }: Cartao) {
-  const [titulo, descricao, tom] = fasesDaPlataforma(plataforma() === "windows")[arquivo.fase];
+  const fases = fasesDaPlataforma(plataforma() === "windows");
+  const [titulo, descricao, tom] = fases[arquivo.fase] ?? fases.falhou;
   const pronto = arquivo.fase === "pronto";
   const trabalhando = arquivoEmCurso(arquivo);
   const fila = arquivo.fase === "naFila";
@@ -57,7 +59,7 @@ function ConteudoArquivo({ arquivo, aberto, alternar, bruto, mostrarBruto }: Car
     ? arquivo.trechos.reduce((n, trecho) => n + trecho.texto.trim().split(/\s+/).filter(Boolean).length, 0)
     : arquivo.palavras ?? 0;
   const meta = [new Date(arquivo.criadoEm * 1000).toLocaleDateString("pt-BR", { day: "numeric", month: "short" }),
-    arquivo.duracao != null && tempo(arquivo.duracao), plural(arquivo.vozes.length, "voz", "vozes"), palavras > 0 && plural(palavras, "palavra", "palavras"),
+    arquivo.duracao != null && tempo(arquivo.duracao), pessoas(arquivo).length > 0 && plural(pessoas(arquivo).length, "voz", "vozes"), palavras > 0 && plural(palavras, "palavra", "palavras"),
     arquivo.processamento != null && `pronto em ${arquivo.processamento} s`].filter(Boolean).join(" · ");
   const percentual = arquivo.progresso == null ? undefined : Math.round(arquivo.progresso * 100);
   const nomeCurto = arquivo.nome.length > 48 ? arquivo.nome.slice(0, 27) + "…" + arquivo.nome.slice(-20) : arquivo.nome;
@@ -65,7 +67,10 @@ function ConteudoArquivo({ arquivo, aberto, alternar, bruto, mostrarBruto }: Car
     <ShellHeader icon={["mp4", "mov", "m4v", "webm"].includes(extensao(arquivo.nome)) ? FileVideo : FileAudio}
       className="flex-wrap" title={<span title={arquivo.nome}>{nomeCurto}</span>} subtitle={pronto ? meta : [arquivo.duracao != null && tempo(arquivo.duracao), descricao, arquivo.motivo].filter(Boolean).join(" · ")}
       aside={pronto ? <>
-        <Copiar texto={async () => textoDoDocumento(await documentoCompleto(arquivo))} /><Exportar doc={arquivo} />
+        <Copiar texto={async () => {
+          const doc = await documentoCompleto(arquivo);
+          return textoDoDocumento(doc, "txt", doc.vozes.length <= 1 || !!doc.baixaConfianca);
+        }} /><Exportar doc={arquivo} />
         <IconButton size="sm" icon={aberto ? CaretUp : CaretDown} label={aberto ? "Recolher transcrição" : "Mostrar transcrição"} aria-expanded={aberto} onClick={alternar} />
         <Menu trigger={<IconButton size="sm" icon={DotsThree} label="Mais ações" />} groups={[{ items: [
           { id: "repetir", label: "Transcrever de novo", onSelect: repetir },
@@ -74,7 +79,7 @@ function ConteudoArquivo({ arquivo, aberto, alternar, bruto, mostrarBruto }: Car
         ] }]} />
       </> : <>
         <StatusPill tone={tom}>{trabalhando && percentual != null ? `${titulo} · ${percentual}%` : titulo}</StatusPill>
-        {(arquivo.fase === "falhou" || arquivo.fase === "semFala") && <Button size="sm" variant="quiet" icon={ArrowClockwise} onClick={repetir}>{arquivo.fase === "falhou" ? "Tentar de novo" : "Transcrever de novo"}</Button>}
+        {(arquivo.fase === "falhou" || arquivo.fase === "semFala" || arquivo.fase === "cancelado") && <Button size="sm" variant="quiet" icon={ArrowClockwise} onClick={repetir}>{arquivo.fase === "falhou" ? "Tentar de novo" : "Transcrever de novo"}</Button>}
         <IconButton size="sm" icon={fila || trabalhando ? X : Trash} label={fila ? "Tirar da fila" : trabalhando ? "Cancelar este arquivo" : "Remover da lista"} onClick={fila || trabalhando ? parar : apagar} />
       </>} />
     {trabalhando && percentual != null && <div className="px-3 pb-2.5"><ProgressBar label="Progresso do arquivo" value={percentual} size="sm" /></div>}
@@ -122,7 +127,7 @@ export function Arquivos({ dados, selecionar, arrastando, destaque, erro, recarr
       {arquivos.length ? <><span className="flex items-center gap-2 text-[0.8125rem] font-medium"><FileAudio className="size-4 text-muted-foreground" />Arraste mais arquivos para cá para pôr na fila</span>
         <span className="hidden text-xs text-muted-foreground lg:inline">mp3 · m4a · wav · flac · mp4 · mov</span></>
         : <><IconTile icon={FileAudio} className="size-10 text-brand" /><span className="text-[0.9375rem] font-medium">Arraste arquivos de áudio ou vídeo para cá</span>
-          <span className="max-w-md text-[0.8125rem] leading-5 text-muted-foreground">Aceita mp3, m4a, wav, aac, flac, ogg, mp4, mov, m4v e webm. Você pode soltar vários de uma vez ou usar Escolher arquivo.</span></>}
+          <span className="max-w-md text-[0.8125rem] leading-5 text-muted-foreground">Aceita mp3, m4a, wav, aac, flac, ogg, opus, mp4, mov, m4v e webm. Você pode soltar vários de uma vez ou usar Escolher arquivo.</span></>}
     </button>
     {arquivos.filter((a) => a.fase === "pronto").length >= 2 && <SearchField aria-label="Buscar nos arquivos" placeholder="Buscar nos arquivos" value={busca} onChange={(e) => pesquisar(e.target.value)} onClear={() => pesquisar("")} className="mb-3" />}
     {fila.length >= 2 && <div className="mb-2 flex items-center justify-between px-1 text-xs text-muted-foreground"><span>Processando 1 de {fila.length} arquivos</span>

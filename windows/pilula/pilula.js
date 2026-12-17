@@ -147,6 +147,7 @@ const forma = { w: 40, h: 5, y: 3 };
 let alvo = { id: "repouso", w: 40, h: 5, y: 3, vista: null };
 let tween = null; // { de, para, inicio, dur, curva }
 let formaRaf = 0;
+let timerForma = null;
 let janelaAtual = { modo: "repouso", w: 72, h: 14, chave: "" };
 
 function desenharForma() {
@@ -208,6 +209,17 @@ function passoForma(ts) {
 }
 
 function animarForma(de) {
+  // Progresso e nível podem chegar antes do próximo quadro. Preserve a curva em curso.
+  if (tween && !mqReduzido.matches && tween.para.w === alvo.w &&
+      tween.para.h === alvo.h && tween.para.y === alvo.y) return;
+
+  // Uma reversão antes do primeiro quadro já está no tamanho correto.
+  // Cancele o destino antigo mesmo quando não há distância para animar.
+  if (formaRaf) cancelAnimationFrame(formaRaf);
+  formaRaf = 0;
+  tween = null;
+  clearTimeout(timerForma);
+  timerForma = null;
   const igual = Math.abs(forma.w - alvo.w) < 0.25 && Math.abs(forma.h - alvo.h) < 0.25 && Math.abs(forma.y - alvo.y) < 0.25;
   if (igual) {
     Object.assign(forma, { w: alvo.w, h: alvo.h, y: alvo.y });
@@ -221,7 +233,8 @@ function animarForma(de) {
     // e encolhe depois do fade.
     janelaDaTransicao(de, alvo);
     const encolhe = alvo.w < forma.w || alvo.h < forma.h;
-    setTimeout(() => {
+    timerForma = setTimeout(() => {
+      timerForma = null;
       Object.assign(forma, { w: alvo.w, h: alvo.h, y: alvo.y });
       desenharForma();
       janelaFinal();
@@ -238,7 +251,7 @@ function animarForma(de) {
     dur: cresce ? 240 : 180,
     curva: cresce ? CURVA_CRESCER : CURVA_ENCOLHER,
   };
-  if (!formaRaf) formaRaf = requestAnimationFrame(passoForma);
+  formaRaf = requestAnimationFrame(passoForma);
 }
 
 // Conteúdo: o antigo sai em 100 ms; o novo entra em 160 ms depois de 80 ms de forma.
@@ -531,6 +544,7 @@ window.pilula = (m) => {
         if (avisoTimer) { clearTimeout(avisoTimer); avisoTimer = null; }
       }
       if (aviso && m.fase === "ociosa") return;
+      if (anterior === m.fase) return;
       fase = m.fase;
       if (fase === "gravando" || fase === "maosLivres") {
         historico.fill(0);

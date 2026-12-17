@@ -93,6 +93,22 @@ fn dicionario_e_guarda_e_alinhamento() {
             fim: 2.0,
         },
     ];
+    let simultaneas = vec![
+        FaixaDeVoz {
+            voz: "a".into(),
+            inicio: 0.,
+            fim: 1.,
+        },
+        FaixaDeVoz {
+            voz: "b".into(),
+            inicio: 0.1,
+            fim: 1.,
+        },
+    ];
+    assert_eq!(
+        AlinhamentoDeVoz::identificar(0., 1., &simultaneas),
+        "sobreposicao"
+    );
     assert_eq!(AlinhamentoDeVoz::identificar(0.1, 0.9, &faixas), "a");
     assert_eq!(
         AlinhamentoDeVoz::identificar(0.5, 1.5, &faixas),

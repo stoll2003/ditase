@@ -115,7 +115,9 @@ enum LinhaLancamento {
         FileHandle.standardError.write(Data("passada_final_s=\(duracaoFinal)\n".utf8))
         pronto.processamento = Date().timeIntervalSince(inicio)
         try await imprimir(pronto)
-        if !identificados { throw ErroLancamento.captura("Não foi possível identificar os falantes.") }
+        if !identificados {
+            FileHandle.standardError.write(Data("Transcrição disponível sem identificação dos falantes.\n".utf8))
+        }
         if pronto.pendentes?.isEmpty == false { throw ErroLancamento.captura("Há fala pendente. O áudio continua guardado.") }
     }
 

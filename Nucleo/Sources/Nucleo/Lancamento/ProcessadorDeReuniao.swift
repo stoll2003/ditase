@@ -151,7 +151,8 @@ public actor ProcessadorDeReuniao {
         for t in Costura.trechos(decisao.confirmadas, documento: documento, fonte: chave.fonte, geracao: chave.geracao) {
             let editado = await preparar(t.texto)
             let texto = editado.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? t.texto : editado
-            trechos.append(TrechoNovo(id: t.id, fonte: chave.fonte, inicio: t.inicio, fim: t.fim, texto: texto, voz: chave.fonte.vozAoVivo))
+            trechos.append(TrechoNovo(id: t.id, fonte: chave.fonte, inicio: t.inicio, fim: t.fim, texto: texto, voz: chave.fonte.vozAoVivo,
+                                    prosodia: Prosodia.reuniao(audio, desde: de, trecho: t)))
         }
         let comAtividade = Set(blocos.filter { $0.estado == .capturado && $0.fim <= decisao.novoConfirmado }.filter { b in
             let a = max(0, b.inicio - de), z = min(audio.count, b.fim - de)
@@ -219,7 +220,8 @@ public actor ProcessadorDeReuniao {
                 for t in Costura.trechos(palavras, documento: documento, fonte: p.fonte, geracao: p.geracao) {
                     let editado = await preparar(t.texto)
                     let texto = editado.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? t.texto : editado
-                    trechos.append(TrechoNovo(id: t.id, fonte: p.fonte, inicio: t.inicio, fim: t.fim, texto: texto, voz: p.fonte.vozAoVivo))
+                    trechos.append(TrechoNovo(id: t.id, fonte: p.fonte, inicio: t.inicio, fim: t.fim, texto: texto, voz: p.fonte.vozAoVivo,
+                                            prosodia: Prosodia.reuniao(audio, desde: de, trecho: t)))
                 }
                 desfecho = .resolvida(trechos)
             }
@@ -271,6 +273,9 @@ public actor ProcessadorDeReuniao {
                     // Só rótulos provisórios: "chamada" ao vivo e "fluxo-N" de diários antigos. Voz de histórico migrado fica.
                     for t in try brutos(documento: documento) where t.fonte == .mac && (t.voz == "chamada" || t.voz.hasPrefix("fluxo-")) {
                         atribuicao[t.id] = AlinhamentoDeVoz.identificar(inicio: t.inicio, fim: t.fim, faixas: faixas)
+                    }
+                    if !atribuicao.isEmpty && atribuicao.values.allSatisfy({ $0 == "desconhecida" }) {
+                        identificados = false
                     }
                 } catch is CancellationError { throw CancellationError() }
                 catch { identificados = false }

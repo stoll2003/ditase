@@ -60,6 +60,8 @@ public final class ArmazemLancamento: @unchecked Sendable {
             inicio REAL NOT NULL, fim REAL NOT NULL, texto TEXT NOT NULL, voz TEXT NOT NULL, voz_final TEXT,
             divergente INTEGER NOT NULL DEFAULT 0, origem_legado TEXT UNIQUE, criado_em REAL NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS lt_prosodia (
+            trecho TEXT PRIMARY KEY REFERENCES lt_trechos(id) ON DELETE CASCADE, sinais TEXT NOT NULL);
         CREATE INDEX IF NOT EXISTS lt_trechos_doc ON lt_trechos (documento, versao, inicio);
         CREATE TABLE IF NOT EXISTS lt_edicoes (
             id INTEGER PRIMARY KEY AUTOINCREMENT, documento TEXT NOT NULL, versao TEXT NOT NULL DEFAULT '',
@@ -349,7 +351,10 @@ public final class ArmazemLancamento: @unchecked Sendable {
             VALUES (?,?,?,?,?,?,?,?,?,?,?)
             """, [.texto(id), .texto(documento), .texto(versao), .texto(t.fonte.rawValue), .real(t.inicio), .real(t.fim),
                   .texto(t.texto), .texto(t.voz), .inteiro(divergente ? 1 : 0), origemLegado.map { .texto($0) } ?? .nulo, .real(agora)])
-        return id == t.id ? t : TrechoNovo(id: id, fonte: t.fonte, inicio: t.inicio, fim: t.fim, texto: t.texto, voz: t.voz)
+        if let sinais = t.prosodia {
+            try c.rodar("INSERT INTO lt_prosodia(trecho, sinais) VALUES (?, ?)", [.texto(id), .texto(sinais)])
+        }
+        return id == t.id ? t : TrechoNovo(id: id, fonte: t.fonte, inicio: t.inicio, fim: t.fim, texto: t.texto, voz: t.voz, prosodia: t.prosodia)
     }
 
     // MARK: - Pendências

@@ -93,13 +93,15 @@ extension ArmazemLancamento {
             }
             let colunaTexto = leve ? "''" : "texto"
             doc.trechos = try c.consultar("""
-                SELECT id, fonte, inicio, fim, \(colunaTexto), voz, voz_final, divergente FROM lt_trechos
+                SELECT id, fonte, inicio, fim, \(colunaTexto), voz, voz_final, divergente,
+                       (SELECT sinais FROM lt_prosodia WHERE trecho = lt_trechos.id) FROM lt_trechos
                 WHERE documento = ? AND versao = ? ORDER BY inicio, fonte, id
                 """, [.texto(id), .texto(versao)]) { l in
                 let tid = l.texto(0)
                 let manual = vozTrecho[tid]
                 var t = TrechoLongo(inicio: l.real(2), fim: l.real(3), voz: unida(manual ?? l.textoOpcional(6) ?? l.texto(5)), texto: l.texto(4))
                 t.id = tid
+                t.prosodia = l.textoOpcional(8)
                 if l.texto(1) == FonteDeAudio.mic.rawValue { t.origem = "microfone" }
                 if manual != nil { t.vozManual = true }
                 if l.inteiro(7) == 1 { t.divergente = true }
@@ -113,6 +115,7 @@ extension ArmazemLancamento {
                 switch t.voz {
                 case "voce": nome = "Você"
                 case "chamada": nome = "Chamada"
+                case "sobreposicao": nome = "Vozes simultâneas"
                 case "desconhecida": nome = "Voz não identificada"
                 default:
                     pessoas += 1

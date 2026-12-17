@@ -339,7 +339,7 @@ fn alternar_pausa(vivo: &Vivo, enviar: impl FnOnce(Captado)) -> bool {
 }
 
 fn trecho_json(t: &TrechoNovo) -> Value {
-    json!({"id": t.id, "inicio": t.inicio, "fim": t.fim, "voz": t.voz, "texto": t.texto, "parcial": true})
+    json!({"id": t.id, "inicio": t.inicio, "fim": t.fim, "voz": t.voz, "texto": t.texto, "prosodia": t.prosodia, "parcial": true})
 }
 
 impl Lancamento {

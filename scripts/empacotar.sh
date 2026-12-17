@@ -21,7 +21,7 @@ RAIZ="$(cd "$(dirname "$0")/.." && pwd)"
 case "$RAIZ/" in
   "$HOME"/*)
     COPIA="$(mktemp -d /tmp/ditado-empacotar-src.XXXXXX)"
-    rsync -a --exclude node_modules --exclude 'ui/dist' --exclude build.noindex --exclude .build \
+    rsync -a --exclude node_modules --exclude 'ui/dist' --exclude build.noindex --exclude .build --exclude target --exclude .git \
       --exclude local.local.xcconfig "$RAIZ/" "$COPIA/"
     echo "==> compilando a partir de $COPIA"
     exec bash "$COPIA/scripts/empacotar.sh" "$@"

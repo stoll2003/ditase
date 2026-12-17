@@ -95,6 +95,7 @@ public struct PalavraReconhecida: Equatable, Sendable {
 
 /// Linha de trecho a inserir. O ID é determinístico: repetir o mesmo trabalho não duplica.
 public struct TrechoNovo: Equatable, Sendable {
+    public let prosodia: String?
     public let id: String
     public let fonte: FonteDeAudio
     public let inicio: Double
@@ -102,7 +103,8 @@ public struct TrechoNovo: Equatable, Sendable {
     public let texto: String
     public let voz: String
 
-    public init(id: String, fonte: FonteDeAudio, inicio: Double, fim: Double, texto: String, voz: String) {
+    public init(id: String, fonte: FonteDeAudio, inicio: Double, fim: Double, texto: String, voz: String, prosodia: String? = nil) {
+        self.prosodia = prosodia
         self.id = id
         self.fonte = fonte
         self.inicio = inicio

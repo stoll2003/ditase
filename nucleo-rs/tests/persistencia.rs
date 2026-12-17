@@ -397,6 +397,7 @@ fn inserir_trecho_com_id_ocupado_ganha_sufixo_e_repeticao_nao_duplica() {
         .tomar_costura(&doc, FonteDeAudio::Mac, 0, "d1")
         .unwrap();
     let a = TrechoNovo {
+        prosodia: Some("tom descendente".into()),
         id: format!("{doc}|mac|0|16000"),
         fonte: FonteDeAudio::Mac,
         inicio: 1.0,
@@ -427,6 +428,11 @@ fn inserir_trecho_com_id_ocupado_ganha_sufixo_e_repeticao_nao_duplica() {
         .unwrap();
     let ids: Vec<String> = persistidos.into_iter().map(|t| t.id).collect();
     assert_eq!(ids, vec![a.id.clone(), format!("{}#1", a.id)]);
+    let salvo = amb.armazem.documento(&doc).unwrap().unwrap();
+    assert_eq!(salvo.trechos.len(), 2);
+    for trecho in salvo.trechos {
+        assert_eq!(trecho.prosodia.as_deref(), Some("tom descendente"));
+    }
 }
 
 #[test]
@@ -560,6 +566,7 @@ fn transacao_exige_estado_e_tentativa_esperados() {
             esperado: 0,
             novo: 16000,
             trechos: vec![TrechoNovo {
+                prosodia: None,
                 id: "x".into(),
                 fonte: FonteDeAudio::Mac,
                 inicio: 0.,
@@ -787,6 +794,11 @@ fn passada_final_indisponivel_mantem_audio_para_nova_tentativa() {
         falhar: true,
     };
     assert!(!p.passada_final(Some(&falha)).unwrap());
+    let sem_faixas = Identificador {
+        faixas: vec![],
+        falhar: false,
+    };
+    assert!(!p.passada_final(Some(&sem_faixas)).unwrap());
     assert!(amb
         .armazem
         .blocos(&doc)
@@ -944,6 +956,7 @@ fn publicar(amb: &mut Ambiente, v: &Versao, texto: &str) -> bool {
         vec![]
     } else {
         vec![TrechoNovo {
+            prosodia: None,
             id: format!("{}|0", v.id),
             fonte: FonteDeAudio::Arquivo,
             inicio: 0.,
@@ -1741,4 +1754,36 @@ fn som_curto_continua_bloqueante_quando_ha_lacuna_na_faixa() {
     assert!(p.passada_final(None).unwrap_err().is::<FalhaReuniao>());
     assert_eq!(a.pendencias(&doc).unwrap()[0].estado, "aberta");
     assert!(amb.disco.existe(&a.blocos(&doc).unwrap()[0]));
+}
+
+#[test]
+fn falha_do_identificador_preserva_texto_do_arquivo() {
+    let mut amb = Ambiente::new();
+    let doc = novo_uuid();
+    let rot = roteiro(&["mensagem", "curta"], 0.5, 0.35, 0.4);
+    let pcm = pcm_sintetico(&rot, 3.);
+    let versao = amb
+        .armazem
+        .criar_versao(&doc, "a.opus", "/tmp/a.opus")
+        .unwrap();
+    let mut proc = ProcessadorDeArquivo {
+        armazem: &mut amb.armazem,
+        reconhecedor: &Oraculo::new(rot),
+        identificador: Some(&Identificador {
+            faixas: vec![],
+            falhar: true,
+        }),
+    };
+    let resultado = proc
+        .transcrever(
+            &versao,
+            &pcm,
+            Some(Path::new("a.wav")),
+            str::to_owned,
+            || Ok(()),
+            |_, _| {},
+        )
+        .unwrap();
+    assert_eq!(resultado, Desfecho::Publicada);
+    assert_eq!(amb.palavras(&doc), vec!["mensagem", "curta"]);
 }
